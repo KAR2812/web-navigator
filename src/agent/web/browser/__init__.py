@@ -33,12 +33,10 @@ class Browser:
             'ignore_default_args': IGNORE_DEFAULT_ARGS
         }
         if self.config.wss_url is not None:
-            if browser=='chrome':
+            if browser in ('chrome','chromium','edge'):
                 browser_instance=await self.playwright.chromium.connect(self.config.wss_url)
             elif browser=='firefox':
                 browser_instance=await self.playwright.firefox.connect(self.config.wss_url)
-            elif browser=='edge':
-                browser_instance=await self.playwright.chromium.connect(self.config.wss_url)
             else:
                 raise Exception('Invalid Browser Type')
         elif self.config.browser_instance_dir is not None:
@@ -49,6 +47,8 @@ class Browser:
                 parameters.pop('default_browser_type',None)
             if browser=='chrome':
                 browser_instance=await self.playwright.chromium.launch(channel='chrome',**parameters)
+            elif browser=='chromium':
+                browser_instance=await self.playwright.chromium.launch(**parameters)
             elif browser=='firefox':
                 browser_instance=await self.playwright.firefox.launch(**parameters)
             elif browser=='edge':

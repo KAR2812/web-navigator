@@ -9,7 +9,7 @@ class BrowserConfig:
     device:str=None
     browser_instance_dir:str=None
     downloads_dir:str=(Path.home()/'Downloads').as_posix()
-    browser:Literal['chrome','firefox','edge']='edge'
+    browser:Literal['chrome','chromium','firefox','edge']='chrome'
     user_data_dir:str=None
     timeout:int=60*1000
     slow_mo:int=300

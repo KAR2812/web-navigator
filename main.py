@@ -3,7 +3,12 @@
 main.py — CLI + voice input that creates the Agent and calls agent.print_response().
 Drop into your project root and run: python main.py
 """
-from src.nlu.intent_model import predict_intent
+try:
+    from src.nlu.intent_model import predict_intent
+    _HAS_INTENT_MODEL = True
+except Exception:
+    predict_intent = None
+    _HAS_INTENT_MODEL = False
 
 from dotenv import load_dotenv
 import os
@@ -50,12 +55,13 @@ def create_agent_from_env() -> Optional["Agent"]:
         if not api_key:
             print("Warning: GOOGLE_API_KEY is not set in .env — LLM may fail.")
 
-        llm = ChatGemini(model='gemini-2.5-flash-lite', api_key=api_key, temperature=0)
+        model_name = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+        llm = ChatGemini(model=model_name, api_key=api_key, temperature=0)
         config = BrowserConfig(
-            browser=os.getenv("BROWSER", "edge"),
+            browser=os.getenv("BROWSER", "chrome"),
             browser_instance_dir=browser_instance_dir,
             user_data_dir=user_data_dir,
-            headless=False,
+            headless=os.getenv("HEADLESS", "false").lower() == "true",
         )
 
         agent_instance = Agent(config=config, llm=llm, verbose=True, use_vision=True, max_iteration=100)
@@ -69,6 +75,10 @@ def get_user_query_via_cli() -> str:
     Ask the user how they want to provide the query (type or voice).
     Returns the final user_query (string).
     """
+    # Only run voice menu if voice dependencies are installed
+    if not _HAS_VOICE:
+        return input("\nType your query and press Enter: ").strip()
+
     print("\nHow do you want to provide the query?")
     print("  1) Type the query")
     print("  2) Use voice (record from mic)")
@@ -77,9 +87,6 @@ def get_user_query_via_cli() -> str:
 
     # Voice path (either blank Enter or explicit 2)
     if choice == "" or choice in ("2", "voice", "v"):
-        if not _HAS_VOICE:
-            print("Voice transcription not available. Please type your query.")
-            return input("Type your query: ").strip()
         print("Starting voice recording (press Enter to stop). Speak in English/Hindi/Marathi.")
         # use tiny for speed; translate_after=True enables Marathi/Hindi->English translation
         text = listen_and_transcribe(model_name="tiny", verbose=True, force_language=None, translate_after=True)
@@ -106,9 +113,18 @@ def main():
 
     print("\nUser said:", repr(user_query))
 
-    # ✅ Run Intent Classifier
-    intent, confidence = predict_intent(user_query)
-    print(f"🧠 Detected Intent: {intent}  (confidence={confidence:.2f})")
+    # ✅ Run Intent Classifier (optional — skipped if model/deps unavailable)
+    intent, confidence = None, 0.0
+    if _HAS_INTENT_MODEL and predict_intent is not None:
+        try:
+            intent, confidence = predict_intent(user_query)
+            print(f"🧠 Detected Intent: {intent}  (confidence={confidence:.2f})")
+        except FileNotFoundError:
+            print("Intent model not found — using raw query directly.")
+        except Exception as e:
+            print(f"Intent classifier unavailable ({e}) — using raw query directly.")
+    else:
+        print("Intent classifier not installed — using raw query directly.")
 
     # ✅ Build an automation-ready command (natural language normalization)
     # This helps the agent understand the request more clearly

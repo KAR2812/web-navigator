@@ -53,10 +53,11 @@ class Agent(BaseAgent):
         """
         self.name='Web Agent'
         self.description='The Web Agent is designed to automate the process of gathering information from the internet, such as to navigate websites, perform searches, and retrieve data.'
-        self.observation_prompt=read_markdown_file('./src/agent/web/prompt/observation.md')
-        self.system_prompt=read_markdown_file('./src/agent/web/prompt/system.md')
-        self.action_prompt=read_markdown_file('./src/agent/web/prompt/action.md')
-        self.answer_prompt=read_markdown_file('./src/agent/web/prompt/answer.md')
+        prompt_dir=Path(__file__).parent/'prompt'
+        self.observation_prompt=read_markdown_file(prompt_dir/'observation.md')
+        self.system_prompt=read_markdown_file(prompt_dir/'system.md')
+        self.action_prompt=read_markdown_file(prompt_dir/'action.md')
+        self.answer_prompt=read_markdown_file(prompt_dir/'answer.md')
         self.instructions=self.format_instructions(instructions)
         self.registry=Registry(main_tools+additional_tools+([human_tool] if include_human_in_loop else []))
         self.include_human_in_loop=include_human_in_loop
@@ -100,7 +101,7 @@ class Agent(BaseAgent):
             print(colored(f'Evaluate: {evaluate}',color='light_yellow',attrs=['bold']))
             print(colored(f'Memory: {memory}',color='light_green',attrs=['bold']))
             print(colored(f'Thought: {thought}',color='light_magenta',attrs=['bold']))
-        last_message=state.get('messages').pop() # ImageMessage/HumanMessage. To remove the past browser state
+        last_message=state.get('messages').pop() if state.get('messages') else None # ImageMessage/HumanMessage. To remove the past browser state
         if isinstance(last_message,(ImageMessage,HumanMessage)):
             message=HumanMessage(dedent(f'''
             <Input>
@@ -114,6 +115,7 @@ class Agent(BaseAgent):
             </Input>                       
             '''))
             return {**state,'agent_data': agent_data,'messages':[message]}
+        return {**state,'agent_data': agent_data}
 
     async def action(self,state:AgentState):
         "Execute the provided action"
@@ -122,9 +124,13 @@ class Agent(BaseAgent):
         evaluate=agent_data.get("Evaluate")
         thought=agent_data.get('Thought')
         action_name=agent_data.get('Action Name')
-        action_input:dict=agent_data.get('Action Input')
+        action_input=agent_data.get('Action Input')
         if self.verbose:
-            print(colored(f'Action: {action_name}({','.join([f'{k}={v}' for k,v in action_input.items()])})',color='blue',attrs=['bold']))
+            if isinstance(action_input,dict):
+                formatted_args=','.join([f'{k}={v}' for k,v in action_input.items()])
+            else:
+                formatted_args=str(action_input)
+            print(colored(f'Action: {action_name}({formatted_args})',color='blue',attrs=['bold']))
         action_result=await self.registry.async_execute(action_name,action_input,context=self.context)
         observation=action_result.content
         if self.verbose:
@@ -172,7 +178,7 @@ class Agent(BaseAgent):
         else:
             evaluate='I have reached the maximum iteration limit.'
             memory='I have reached the maximum iteration limit. Cannot procced further.'
-            thought='Looks like I have reached the maximum iteration limit reached.',
+            thought='Looks like I have reached the maximum iteration limit.'
             action_name='Done Tool'
             action_input='{"answer":"Maximum Iteration reached."}'
             final_answer='Maximum Iteration reached.'
@@ -239,7 +245,7 @@ class Agent(BaseAgent):
             'messages':[HumanMessage(observation_prompt)]
         }
         self.start_time=datetime.now()
-        response=await self.graph.ainvoke(state,config={'recursion_limit':self.max_iteration})
+        response=await self.graph.ainvoke(state,config={'recursion_limit':self.max_iteration*2+5})
         self.end_time=datetime.now()
         total_seconds=(self.end_time-self.start_time).total_seconds()
         if self.verbose and self.token_usage:
@@ -272,8 +278,10 @@ class Agent(BaseAgent):
     async def close(self):
         '''Close the browser and context followed by clean up'''
         try:
-            await self.context.close_session()
-            await self.browser.close_browser()
+            if self.context:
+                await self.context.close_session()
+            if self.browser:
+                await self.browser.close_browser()
         except Exception:
             print('Failed to finish clean up')
         finally:

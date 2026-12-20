@@ -347,7 +347,9 @@ const labels = [];
     // Remove all bounding boxes and labels
     function unmark_page() {
         for (const label of labels) {
-            document.body.removeChild(label);
+            if (label && label.parentNode) {
+                label.parentNode.removeChild(label);
+            }
         }
         labels.length = 0;
     }

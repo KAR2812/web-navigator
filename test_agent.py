@@ -8,7 +8,7 @@ load_dotenv()
 google_api_key = os.getenv('GOOGLE_API_KEY')
 
 # Initialize LLM (Gemini)
-llm = ChatGemini(model='gemini-2.0-flash', api_key=google_api_key, temperature=0)
+llm = ChatGemini(model=os.getenv('GEMINI_MODEL', 'gemini-3.5-flash-lite'), api_key=google_api_key, temperature=0)
 
 # Initialize Agent
 agent = Agent(llm=llm, verbose=True, use_vision=False)

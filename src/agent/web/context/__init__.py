@@ -34,7 +34,7 @@ class Context:
         except Exception as e:
             print('Context failed to close',e)
         finally:
-            self.browser_context=None
+            self.session=None
 
     async def init_session(self):
         browser=await self.browser.get_playwright_browser()
@@ -97,7 +97,8 @@ class Context:
             }
         if browser is not None:
             context=await browser.new_context(**parameters)
-            with open('./src/agent/web/context/script.js') as f:
+            script_path = Path(__file__).parent / 'script.js'
+            with open(script_path, encoding='utf-8') as f:
                 script=f.read()
             await context.add_init_script(script)
         else:
@@ -115,12 +116,18 @@ class Context:
             browser=self.browser.config.browser
             if browser=='chrome':
                 context=await self.browser.playwright.chromium.launch_persistent_context(channel='chrome',**parameters)
+            elif browser=='chromium':
+                context=await self.browser.playwright.chromium.launch_persistent_context(**parameters)
             elif browser=='firefox':
                 context=await self.browser.playwright.firefox.launch_persistent_context(**parameters)
             elif browser=='edge':
                 context=await self.browser.playwright.chromium.launch_persistent_context(channel='msedge',**parameters)
             else:
                 raise Exception('Invalid Browser Type')
+            script_path = Path(__file__).parent / 'script.js'
+            with open(script_path, encoding='utf-8') as f:
+                script=f.read()
+            await context.add_init_script(script)
         return context
     
     async def get_all_tabs(self)->list[Tab]:
@@ -156,13 +163,13 @@ class Context:
     
     async def get_handle_by_xpath(self,xpath:dict[str,str])->ElementHandle:
         frame=await self.get_frame_by_xpath(xpath)
-        _,element_xpath=xpath.values()
+        element_xpath=xpath.get('element')
         element=await frame.locator(f'xpath={element_xpath}').element_handle()
         return element
     
     async def get_frame_by_xpath(self,xpath:dict[str,str])->Frame:
         page=await self.get_current_page()
-        frame_xpath,_=xpath.values()
+        frame_xpath=xpath.get('frame')
         if frame_xpath: # handle elements from iframe
             frame=page.frame_locator(f'xpath={frame_xpath}')
         else: # handle elements from main frame

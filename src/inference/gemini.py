@@ -3,7 +3,7 @@ from requests import get,RequestException,HTTPError,ConnectionError
 from tenacity import retry,stop_after_attempt,retry_if_exception_type
 from ratelimit import limits,sleep_and_retry
 from src.inference import BaseInference,Token
-from httpx import Client,AsyncClient
+from httpx import Client,AsyncClient,HTTPError as HttpxHTTPError
 from pydantic import BaseModel
 from typing import Optional
 from typing import Literal
@@ -113,13 +113,15 @@ class ChatGemini(BaseInference):
             else:
                 raise Exception("Invalid Message")
 
+        generation_config = {
+            'temperature': temperature,
+            'responseMimeType': 'application/json' if json or model else 'text/plain',
+        }
+        if self.modality and self.modality.lower() != 'text':
+            generation_config['responseModalities'] = [self.modality.upper()]
         payload={
             'contents': contents,
-            'generationConfig':{
-                'temperature': temperature,
-                'responseMimeType':'application/json' if json or model else 'text/plain',
-                'responseModalities': [self.modality]
-            }
+            'generationConfig': generation_config
         }
         if self.tools:
             payload['tools']=[
@@ -143,31 +145,29 @@ class ChatGemini(BaseInference):
             with Client() as client:
                 response=client.post(url=url,headers=self.headers,json=payload,timeout=None)
             json_obj=response.json()
-            # print(json_obj)
             if json_obj.get('error'):
                 raise Exception(json_obj['error']['message'])
             message=json_obj['candidates'][0]['content']['parts'][0]
-            usage_metadata=json_obj['usageMetadata']
-            input,output,total=usage_metadata['promptTokenCount'],usage_metadata['candidatesTokenCount'],usage_metadata['totalTokenCount']
-            self.tokens=Token(input=input,output=output,total=total)
-            # print(message)
+            usage_metadata=json_obj.get('usageMetadata',{})
+            input_tokens=usage_metadata.get('promptTokenCount',0)
+            output_tokens=usage_metadata.get('candidatesTokenCount',0)
+            total_tokens=usage_metadata.get('totalTokenCount',0)
+            self.tokens=Token(input=input_tokens,output=output_tokens,total=total_tokens)
             if model:
                 return model.model_validate_json(message['text'])
             if json:
                 content=loads(message['text'])
                 return AIMessage(content)
-            if message['text']:
+            if 'text' in message:
                 content=message['text']
                 return AIMessage(content)
             else:
                 tool_call=message['functionCall']
                 return ToolMessage(id=str(uuid4()),name=tool_call['name'],args=tool_call['args'])
-                
-        except HTTPError as err:
-            print(f'Error: {err.response.text}, Status Code: {err.response.status_code}')
+        except (HTTPError, HttpxHTTPError) as err:
+            raise Exception(f'Gemini HTTP error: {err}') from err
         except ConnectionError as err:
-            print(err)
-        exit()
+            raise Exception(f'Gemini connection error: {err}') from err
 
     @sleep_and_retry
     @limits(calls=15,period=60)
@@ -216,13 +216,15 @@ class ChatGemini(BaseInference):
             else:
                 raise Exception("Invalid Message")
 
+        generation_config = {
+            'temperature': temperature,
+            'responseMimeType': 'application/json' if json or model else 'text/plain',
+        }
+        if self.modality and self.modality.lower() != 'text':
+            generation_config['responseModalities'] = [self.modality.upper()]
         payload={
             'contents': contents,
-            'generationConfig':{
-                'temperature': temperature,
-                'responseMimeType':'application/json' if json or model else 'text/plain',
-                'responseModalities': [self.modality]
-            }
+            'generationConfig': generation_config
         }
         if self.tools:
             payload['tools']=[
@@ -242,30 +244,29 @@ class ChatGemini(BaseInference):
             async with AsyncClient() as client:
                 response=await client.post(url=url,headers=self.headers,json=payload,timeout=None)
             json_obj=response.json()
-            # print(json_obj)
             if json_obj.get('error'):
                 raise Exception(json_obj['error']['message'])
             message=json_obj['candidates'][0]['content']['parts'][0]
-            usage_metadata=json_obj['usageMetadata']
-            input,output,total=usage_metadata['promptTokenCount'],usage_metadata['candidatesTokenCount'],usage_metadata['totalTokenCount']
-            self.tokens=Token(input=input,output=output,total=total)
+            usage_metadata=json_obj.get('usageMetadata',{})
+            input_tokens=usage_metadata.get('promptTokenCount',0)
+            output_tokens=usage_metadata.get('candidatesTokenCount',0)
+            total_tokens=usage_metadata.get('totalTokenCount',0)
+            self.tokens=Token(input=input_tokens,output=output_tokens,total=total_tokens)
             if model:
                 return model.model_validate_json(message['text'])
             if json:
                 content=loads(message['text'])
                 return AIMessage(content)
-            if message['text']:
+            if 'text' in message:
                 content=message['text']
                 return AIMessage(content)
             else:
                 tool_call=message['functionCall']
                 return ToolMessage(id=str(uuid4()),name=tool_call['name'],args=tool_call['args'])
-                
-        except HTTPError as err:
-            print(f'Error: {err.response.text}, Status Code: {err.response.status_code}')
+        except (HTTPError, HttpxHTTPError) as err:
+            raise Exception(f'Gemini HTTP error: {err}') from err
         except ConnectionError as err:
-            print(err)
-        exit()
+            raise Exception(f'Gemini connection error: {err}') from err
     
     @retry(stop=stop_after_attempt(3),retry=retry_if_exception_type(RequestException))
     def stream(self, query:str):

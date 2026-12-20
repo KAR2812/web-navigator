@@ -188,10 +188,12 @@ cython_debug/
 #.idea/
 
 test.py
-notebook.ipynbexperiments/
+notebook.ipynb
+experiments/
 node_modules/
 *.dylib
 *.so
 *.zip
 __pycache__/
 venv/
+.DS_Store

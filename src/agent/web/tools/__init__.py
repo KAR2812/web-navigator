@@ -8,6 +8,7 @@ from asyncio import sleep
 from pathlib import Path
 from os import getcwd
 import httpx
+import platform
 
 @Tool('Done Tool',params=Done)
 async def done_tool(content:str,context:Context=None):
@@ -39,7 +40,8 @@ async def type_tool(index:int,text:str,clear:Literal['True','False']='False',pre
         await handle.scroll_into_view_if_needed()
     await handle.click(force=True)
     if clear=='True':
-        await page.keyboard.press('Control+A')
+        select_all = 'Meta+A' if platform.system() == 'Darwin' else 'Control+A'
+        await page.keyboard.press(select_all)
         await page.keyboard.press('Backspace')
     await page.keyboard.type(text,delay=80)
     if press_enter=='True':
@@ -69,7 +71,7 @@ async def scroll_tool(direction:Literal['up','down']='up',index:int=None,amount:
     else:
         scroll_y_before = await context.execute_script(page,"() => window.scrollY")
         max_scroll_y = await context.execute_script(page,"() => document.documentElement.scrollHeight - window.innerHeight")
-        min_scroll_y = await context.execute_script(page,"() => document.documentElement.scrollHeight")
+        min_scroll_y = 0
         # Check if scrolling is possible
         if scroll_y_before >= max_scroll_y and direction == 'down':
             return "Already at the bottom, cannot scroll further."
@@ -203,8 +205,8 @@ async def menu_tool(index:int,labels:list[str],context:Context=None):
     '''Interacts with dropdown menus, select elements, and multi-select lists. Can select single or multiple options by their visible labels. Handles both simple dropdowns and complex multi-selection interfaces.'''
     element=await context.get_element_by_index(index=index)
     handle=await context.get_handle_by_xpath(element.xpath)
-    labels=labels if len(labels)>1 else labels[0]
-    await handle.select_option(label=labels)
+    selected_labels = labels if len(labels)>1 else labels[0]
+    await handle.select_option(label=selected_labels)
     return f'Opened context menu of element at label {index} and selected {", ".join(labels)}'
 
 @Tool("Script Tool",params=Script)

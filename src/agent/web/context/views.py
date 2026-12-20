@@ -18,7 +18,7 @@ class BrowserState:
 	current_tab:Optional[Tab]=None
 	tabs:list[Tab]=field(default_factory=list)
 	screenshot:Optional[str]=None
-	dom_state:DOMState=field(default_factory=DOMState([]))
+	dom_state:DOMState=field(default_factory=DOMState)
 	
 	def tabs_to_string(self)->str:
 		return '\n'.join([tab.to_string() for tab in self.tabs])
